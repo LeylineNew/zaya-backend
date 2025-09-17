@@ -1,3 +1,27 @@
+"""Zaya Chatbot Backend - Main Application Module.
+
+This module implements a FastAPI-based chatbot backend service for the Leyline platform.
+It provides intelligent customer service functionality by integrating OpenAI GPT models
+and Feishu Bitable for conversation logging and data analytics.
+
+Key Features:
+    - RESTful API endpoint for chat interactions
+    - OpenAI GPT integration for intelligent responses
+    - Feishu Bitable integration for conversation logging
+    - User conversation history management
+    - Platform-specific content filtering
+    - CORS middleware for cross-origin requests
+
+Dependencies:
+    - FastAPI: Web framework for building APIs
+    - OpenAI: GPT model integration
+    - Feishu: Data logging and storage
+    - Pydantic: Data validation and serialization
+
+Author: Leyline Team
+Version: 1.0.0
+"""
+
 import os
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -26,6 +50,29 @@ app.add_middleware(
 client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
 
 class ZayaLog(BaseModel):
+    """Pydantic model for Zaya chatbot log data.
+    
+    This model defines the structure for incoming chat log requests,
+    including user information, message content, and conversation context.
+    
+    Attributes:
+        userId (str): Unique identifier for the user.
+        userIntent (str): User's role or intent (e.g., 'creator', 'developer').
+        userMessage (str): The actual message content from the user.
+        timestamp (str): ISO format timestamp of when the message was sent.
+        pageUrl (str): URL of the page where the chat interaction occurred.
+        fullConversation (str): Complete conversation history as a JSON string.
+        
+    Example:
+        >>> log_data = ZayaLog(
+        ...     userId="user123",
+        ...     userIntent="creator",
+        ...     userMessage="How do I use StormEye?",
+        ...     timestamp="2025-09-17T10:30:00Z",
+        ...     pageUrl="https://leylinepro.ai/mktp",
+        ...     fullConversation='[{"role": "user", "content": "Hello"}]'
+        ... )
+    """
     userId: str
     userIntent: str
     userMessage: str
@@ -38,6 +85,40 @@ user_conversations = {}
 
 @app.post("/api/zaya-log")
 async def log_zaya_data(data: ZayaLog):
+    """Process and log user chat interactions.
+    
+    This endpoint receives user chat data, generates conversation summaries,
+    logs the interaction to Feishu Bitable, and returns an AI-generated response.
+    
+    Args:
+        data (ZayaLog): The chat log data containing user information and message.
+        
+    Returns:
+        dict: Response containing:
+            - success (bool): Whether the operation was successful
+            - feishu_response (dict): Response from Feishu logging operation
+            - ai_response (str): AI-generated reply to the user message
+            
+    Raises:
+        Exception: If OpenAI API calls fail, falls back to empty summary or error message.
+        
+    Example:
+        >>> # POST /api/zaya-log
+        >>> {
+        ...     "userId": "user123",
+        ...     "userIntent": "creator",
+        ...     "userMessage": "How do I use AI Film Agent?",
+        ...     "timestamp": "2025-09-17T10:30:00Z",
+        ...     "pageUrl": "https://leylinepro.ai",
+        ...     "fullConversation": '[{"role": "user", "content": "Hello"}]'
+        ... }
+        >>> # Response:
+        >>> {
+        ...     "success": True,
+        ...     "feishu_response": {"code": 0, "msg": "success"},
+        ...     "ai_response": "AI Film Agent helps you create cinematic scenes..."
+        ... }
+    """
     print("Received log:", data.dict())
 
     # Append message to plain text summary for summarization
@@ -84,6 +165,40 @@ async def log_zaya_data(data: ZayaLog):
     }
 
 def generate_ai_response(intent, message, user_id):
+    """Generate AI-powered response to user messages.
+    
+    This function creates contextual responses using OpenAI GPT models,
+    with platform-specific filtering and conversation history management.
+    
+    Args:
+        intent (str): User's role or intent (e.g., 'creator', 'developer').
+        message (str): The user's message content.
+        user_id (str): Unique identifier for the user to track conversation history.
+        
+    Returns:
+        str: AI-generated response message. Returns platform restriction message
+             if the query is not platform-related, or error message if API fails.
+             
+    Raises:
+        Exception: If OpenAI API call fails, returns fallback error message.
+        
+    Example:
+        >>> response = generate_ai_response(
+        ...     intent="creator",
+        ...     message="How do I use Thunderr Squad?",
+        ...     user_id="user123"
+        ... )
+        >>> print(response)
+        'Thunderr Squad is an AI-powered growth platform...'
+        
+        >>> response = generate_ai_response(
+        ...     intent="creator", 
+        ...     message="What's the weather like?",
+        ...     user_id="user123"
+        ... )
+        >>> print(response)
+        "I'm only authorized to answer questions on Leyline platform..."
+    """
     user_conversations.setdefault(user_id, [])
     
     # Check if the message is related to our platform
